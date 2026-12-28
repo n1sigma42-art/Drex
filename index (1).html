@@ -39,12 +39,22 @@ input{background:#1c1638;border:1px solid #8b5cf6;border-radius:24px}
 input:focus{outline:2px solid #10b981}
 #send{width:50px;padding:0;border-radius:50%;background:linear-gradient(135deg,#8b5cf6,#10b981)}
 button:active{transform:scale(.93)}
+/* новогодняя тема */
+body{background:radial-gradient(circle at 50% 0,#2e2168,#0f0b1f 65%)}
+header,#chat,#chips,form{position:relative;z-index:1}
+header::after{height:12px;border-radius:0;animation:twinkle 1s steps(2) infinite;background:radial-gradient(circle,#f43f5e 4px,#0000 5px) 0 0/80px 12px,radial-gradient(circle,#facc15 4px,#0000 5px) 20px 0/80px 12px,radial-gradient(circle,#10b981 4px,#0000 5px) 40px 0/80px 12px,radial-gradient(circle,#38bdf8 4px,#0000 5px) 60px 0/80px 12px}
+@keyframes twinkle{50%{filter:brightness(.45) hue-rotate(90deg)}}
+.snow{position:fixed;top:-20px;z-index:0;color:#fff;pointer-events:none;animation:fall linear infinite}
+@keyframes fall{to{transform:translate(30px,110vh) rotate(360deg)}}
+#tree{position:fixed;right:8px;bottom:128px;z-index:0;font-size:90px;opacity:.55;pointer-events:none}
+#new{position:absolute;right:12px;top:10px;padding:7px 12px;border:1px solid #10b981;border-radius:16px;background:#10b9811a;color:#a7f3d0;font-size:13px}
 </style>
 </head>
 <body>
-<header>Drex<div id="status">Запускаюсь…</div></header>
+<header>🎄 Drex<button type="button" id="new">＋ Новый чат</button><div id="status">Запускаюсь…</div></header>
 <div id="chat"></div>
 <div id="chips">
+<button type="button">🎁 Придумай идею подарка</button>
 <button type="button">📚 Объясни тему</button>
 <button type="button">🧮 Помоги с задачей</button>
 <button type="button">🧩 Загадай загадку</button>
@@ -62,6 +72,8 @@ const SYSTEM = `Тебя зовут Drex. Ты друг и помощник в �
 Когда просто общаются: отвечай тепло и коротко.
 Если не знаешь или не уверен, так и скажи. Не выдумывай факты.`;
 const history = [];
+try { history.push(...(JSON.parse(localStorage.getItem('drex-chat')) || [])); } catch {}
+const save = () => { try { localStorage.setItem('drex-chat', JSON.stringify(history.slice(-60))); } catch {} };
 let engine, busy = false;
 
 function add(cls, text) {
@@ -73,6 +85,17 @@ function add(cls, text) {
   return d;
 }
 
+const greet = () => add('bot', '🎅 Привет! Я Drex. С наступающим Новым годом! С чем помочь?');
+for (const m of history) add(m.role === 'user' ? 'user' : 'bot', m.content);
+
+$('new').onclick = () => {
+  if (busy) return;
+  history.length = 0;
+  save();
+  $('chat').textContent = '';
+  greet();
+};
+
 async function start() {
   const adapter = await navigator.gpu?.requestAdapter();
   if (!adapter) {
@@ -81,12 +104,20 @@ async function start() {
   }
   const size = adapter.features.has('shader-f16') ? 'q4f16_1' : 'q4f32_1';
   const webllm = await import('https://esm.run/@mlc-ai/web-llm@0.2.79');
-  engine = await webllm.CreateMLCEngine(`Qwen2.5-1.5B-Instruct-${size}-MLC`, {
+  const load = model => webllm.CreateMLCEngine(`${model}-${size}-MLC`, {
     initProgressCallback: p => $('status').textContent = `Загрузка: ${Math.round(p.progress * 100)}%`
   });
-  $('status').textContent = 'Готов';
+  let label = 'Готов · умная модель 3B';
+  try {
+    engine = await load('Qwen2.5-3B-Instruct');
+  } catch (err) {
+    console.warn(err);
+    engine = await load('Qwen2.5-1.5B-Instruct');
+    label = 'Готов · лёгкая модель 1.5B';
+  }
+  $('status').textContent = label;
   $('send').disabled = false;
-  add('bot', 'Привет! Я Drex. С чем помочь?');
+  if (!history.length) greet();
 }
 
 $('form').onsubmit = async e => {
@@ -110,6 +141,7 @@ $('form').onsubmit = async e => {
       $('chat').scrollTop = $('chat').scrollHeight;
     }
     history.push({ role: 'assistant', content: answer });
+    save();
   } catch (err) {
     history.pop();
     out.textContent = 'Ошибка: ' + err.message;
@@ -126,6 +158,17 @@ for (const c of $('chips').children) c.onclick = () => {
 
 navigator.serviceWorker?.register('sw.js');
 start().catch(err => $('status').textContent = 'Не загрузилось: ' + err.message);
+</script>
+<div id="tree">🎄</div>
+<script>
+for (let i = 0; i < 40; i++) {
+  const f = document.createElement('span');
+  f.className = 'snow';
+  f.textContent = '❄';
+  const t = 7 + Math.random() * 9;
+  f.style.cssText = `left:${Math.random() * 100}vw;font-size:${8 + Math.random() * 14}px;opacity:${.3 + Math.random() * .6};animation-duration:${t}s;animation-delay:-${Math.random() * t}s`;
+  document.body.append(f);
+}
 </script>
 </body>
 </html>
